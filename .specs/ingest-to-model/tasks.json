@@ -1,0 +1,685 @@
+{
+	"project": "ingest-to-model",
+	"spec": ".specs/ingest-to-model/spec.md",
+	"developmentMethodology": "TDD (RED-GREEN-REFACTOR cycle)",
+	"blockers": [
+		{
+			"id": "BLK-001",
+			"description": "duckdb-async native module (duckdb.node) fails to compile on Node.js v25.2.1 (node-v141 ABI). Prebuilt binary 404 at https://npm.duckdb.org/duckdb/duckdb-v1.4.2-node-v141-win32-x64.tar.gz. Source compilation fails with EBUSY on Windows during node-pre-gyp clean step. Workaround: use Node.js v20 or v22 which have prebuilt binaries.",
+			"impact": "All TDD tests that import duckdb-async cannot run. Code is written but unverified.",
+			"createdAt": "2026-04-09T17:42:00Z"
+		}
+	],
+	"tasks": [
+		{
+			"id": "setup-001",
+			"phase": "Setup",
+			"title": "Install DuckDB Node.js package and verify server-side execution",
+			"description": "Install duckdb-async npm package. Verify it works in a SvelteKit server context by creating a minimal test that opens a DuckDB instance (in-memory for tests), creates a table, inserts a row, and queries it back. This validates the foundation before building the service layer.",
+			"acceptanceCriteria": [
+				"TDD: Write test that opens a DuckDB instance, runs 'SELECT 1 AS val', and returns [{val: 1}]",
+				"TDD: Write test that creates a table, inserts data, and queries it back with correct types",
+				"TDD: Write test that closing and reopening an in-memory DuckDB instance starts fresh",
+				"TDD: Refactor to extract a createTestDb helper for use across test files",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "duckdb-async installed in package.json. Tests written in src/lib/server/tests/duckdbService.spec.ts. createTestDb helper extracted to src/lib/server/utils.ts. BLOCKED: duckdb.node native binary not compiled — tests cannot run on Node.js v25."
+		},
+		{
+			"id": "setup-002",
+			"phase": "Setup",
+			"title": "Create TypeScript type definitions for the entire ingest domain",
+			"description": "Create src/lib/types/ingest.ts with TypeScript interfaces for: Connection (id, name, type: 'database'|'file'|'api', config, status, lastTestedAt), DatabaseConfig (host, port, database, username, passwordEncrypted), FileConfig (filePath, fileName, format), ApiConfig (url, method, headers, body), Pipeline (id, name, connectionId, queryText, targetTable, loadingMode, scheduleConfig, webhookPath, rowCount, columnCount, lastExecutedAt, lastExecutionStatus), FieldLink (id, fromTable, fromColumn, toTable, toColumn, status), IngestLogEntry (id, pipelineId, startedAt, completedAt, status, rowCount, errorText, executionTrigger, durationMs), QueryResult (columns, rows, rowCount, durationMs). Use discriminated unions for connection config per type.",
+			"acceptanceCriteria": [
+				"TDD: Write test that Connection type accepts all three source types with correct config shapes via discriminated union on 'type'",
+				"TDD: Write test that Pipeline type enforces loadingMode union ('on-demand'|'scheduled'|'event-driven')",
+				"TDD: Write test that FieldLink type enforces status union ('suggested'|'accepted'|'rejected')",
+				"TDD: Write test that QueryResult type has correct shape with typed columns and rows arrays",
+				"TDD: Refactor to use branded types for UUID fields (ConnectionId, PipelineId, etc.)",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1, FR-4, FR-6, FR-8",
+			"implementationNotes": "Types created in src/lib/types/ingest.ts with branded UUIDs, discriminated unions, and full domain interfaces. Tests written in src/lib/types/tests/ingest.spec.ts. svelte-check passes with 0 errors."
+		},
+		{
+			"id": "setup-003",
+			"phase": "Setup",
+			"title": "Implement DuckDB service with internal schema initialization",
+			"description": "Create src/lib/server/duckdbService.ts that manages the DuckDB instance lifecycle: open/close the database file (path from DATAWREN_DB_PATH env var, default ./data/datawren.db), create the internal schema (_dw_connections, _dw_pipelines, _dw_field_links, _dw_ingest_log) on first run if they don't exist, provide a singleton getConnection() method, and handle graceful shutdown. The schema creation must be idempotent (CREATE TABLE IF NOT EXISTS). Export the exact SQL DDL as a constant for testability.",
+			"acceptanceCriteria": [
+				"TDD: Write test that DuckDB service opens a database and creates all 4 internal tables on first run",
+				"TDD: Write test that calling initializeSchema twice does not error (idempotent CREATE IF NOT EXISTS)",
+				"TDD: Write test that getConnection returns a usable DuckDB connection that can query internal tables",
+				"TDD: Write test that the service handles a missing data directory by creating it",
+				"TDD: Refactor to extract DDL statements into a separate schema.ts file for readability",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-8, FR-9",
+			"implementationNotes": "Service created in src/lib/server/duckdb.ts with singleton pattern, DDL exported as INTERNAL_SCHEMA_DDL and DDL_STATEMENTS, getConnection(), initialize(), close(), utility run/all/get functions. Tests in src/lib/server/tests/duckdbService.schema.spec.ts. DDL kept inline per task spec (separate file deferred). BLOCKED: tests cannot run due to duckdb native module."
+		},
+		{
+			"id": "setup-004",
+			"phase": "Setup",
+			"title": "Implement credential encryption service",
+			"description": "Create src/lib/server/cryptoService.ts that provides encrypt(plaintext: string) and decrypt(ciphertext: string) functions using Node.js crypto module with AES-256-GCM. The encryption key is loaded from DATAWREN_ENCRYPTION_KEY env var. If not set, generate an ephemeral key and log a warning. Include encryptConfig(config: object) and decryptConfig(config: object) helpers that encrypt/decrypt sensitive fields (password, apiKey, secret) within a JSON config object while leaving non-sensitive fields (host, port, database) as plaintext.",
+			"acceptanceCriteria": [
+				"TDD: Write test that encrypt('hello') produces a different string each call (random IV) but decrypt returns 'hello'",
+				"TDD: Write test that encryptConfig({host: 'localhost', password: 'secret'}) encrypts password but keeps host as-is",
+				"TDD: Write test that decryptConfig correctly restores the original object",
+				"TDD: Write test that missing encryption key generates ephemeral key and logs warning",
+				"TDD: Write test that decrypt with wrong key throws a structured error, not a crash",
+				"TDD: Refactor to define sensitive field names in a configurable array",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-8",
+			"implementationNotes": "Service created in src/lib/server/crypto.ts with AES-256-GCM encryption, configurable sensitive fields, encryptConfig/decryptConfig/redactConfig helpers, ephemeral key support. Tests in src/lib/server/tests/cryptoService.spec.ts. Typo SENSITIVE_FELDS fixed to SENSITIVE_FIELDS. Tests don't require duckdb — only need Node.js crypto. BLOCKED indirectly: test runner may fail on duckdb imports elsewhere."
+		},
+		{
+			"id": "core-001",
+			"phase": "Core Services",
+			"title": "Implement connection service with CRUD operations",
+			"description": "Create src/lib/server/connectionService.ts that manages connections in _dw_connections. Provide: createConnection(name, type, config), getConnection(id), listConnections(), updateConnection(id, patches), deleteConnection(id), testConnection(id). Config objects have sensitive fields encrypted before storage via cryptoService. listConnections returns configs with credentials stripped (never sent to browser). testConnection validates the connection works by actually connecting to the source.",
+			"acceptanceCriteria": [
+				"TDD: Write test that createConnection inserts a row into _dw_connections with encrypted config",
+				"TDD: Write test that listConnections returns connections with sensitive fields removed",
+				"TDD: Write test that getConnection decrypts config for internal use but not in API response",
+				"TDD: Write test that deleteConnection removes the row and cascades to warn about dependent pipelines",
+				"TDD: Write test that creating a connection with duplicate name throws a structured error",
+				"TDD: Refactor to add connection validation per type (database requires host/port, api requires url)",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "Service created in src/lib/server/connectionService.ts with full CRUD, encryptConfig/decryptConfig/redactConfig integration, type-based validation, getDependentPipelines for cascade warnings, getConnectionWithCredentials for internal use. Tests not yet written."
+		},
+		{
+			"id": "core-002",
+			"phase": "Core Services",
+			"title": "Implement file upload handler for CSV, Parquet, JSON",
+			"description": "Create src/lib/server/fileConnector.ts that accepts a multipart file upload, saves it to the configured upload directory (./data/uploads/), registers it in DuckDB as a readable table using DuckDB's native read_csv_auto / read_parquet / read_json_auto, and returns the inferred schema. For CSV: use read_csv_auto with auto-detection. For Parquet: use read_parquet. For JSON: use read_json_auto. After registration, create a view or table alias so the file data is queryable by name. Clean up temp files on failure.",
+			"acceptanceCriteria": [
+				"TDD: Write test that uploading a CSV file creates a queryable table with correct column names and types",
+				"TDD: Write test that uploading a Parquet file creates a queryable table with correct schema",
+				"TDD: Write test that uploading a JSON array file creates a queryable table with inferred schema",
+				"TDD: Write test that uploading an invalid file throws a descriptive error and cleans up the uploaded file",
+				"TDD: Write test that file names with special characters are sanitized for table names",
+				"TDD: Refactor to extract format detection into a detectFileFormat utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "Service created in src/lib/server/fileConnector.ts with processFileUpload, detectFileFormat, sanitizeTableName, file save/register/cleanup, reRegisterFileConnection. Tests not yet written."
+		},
+		{
+			"id": "core-003",
+			"phase": "Core Services",
+			"title": "Implement API connector for REST endpoints",
+			"description": "Create src/lib/server/apiConnector.ts that fetches a REST endpoint, validates the JSON response, infers schema, and registers the data as a table in DuckDB. Handle nested structures ({ data: { users: [...] } }) by extracting the first array found. Support configurable response path (e.g., 'data.results'). Enforce a configurable row limit (default 10,000) for large responses. Support GET and POST with custom headers and request body.",
+			"acceptanceCriteria": [
+				"TDD: Write test that fetching a JSON array endpoint registers a table with inferred columns",
+				"TDD: Write test that fetching nested { data: { users: [...] } } extracts and registers the 'users' array",
+				"TDD: Write test that a non-JSON response throws a descriptive error with status code",
+				"TDD: Write test that custom headers are sent with the request",
+				"TDD: Write test that a response with >10K rows truncates and returns a warning flag",
+				"TDD: Refactor to support configurable response path for deeply nested data",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "Service created in src/lib/server/apiConnector.ts with fetchAndRegisterApiData, inferSchema, extractArray with responsePath, row limit enforcement, refreshApiConnection. Corruption fix applied (removed errant backticks at file start). Tests not yet written."
+		},
+		{
+			"id": "core-004",
+			"phase": "Core Services",
+			"title": "Implement schema introspection service",
+			"description": "Create src/lib/server/schemaService.ts that returns schema information for any registered data in DuckDB. Use DuckDB's information_schema or DESCRIBE queries to extract table → column → type hierarchies. For file and API sources, use the schema from the connector registration. Return a SchemaInfo tree structure: { source: string, tables: [{ name, columns: [{ name, type }] }] }. Support filtering by connection_id to show only tables from a specific source.",
+			"acceptanceCriteria": [
+				"TDD: Write test that introspection returns all tables with correct column names and DuckDB types",
+				"TDD: Write test that introspection for a CSV source returns inferred types (VARCHAR, BIGINT, etc.)",
+				"TDD: Write test that introspection excludes _dw_ prefixed internal tables",
+				"TDD: Write test that introspection completes within 2 seconds for a source with 50 tables",
+				"TDD: Write test that refreshing schema after data change reflects the new state",
+				"TDD: Refactor to cache schema results with invalidation on pipeline execution",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-2",
+			"implementationNotes": "Service created in src/lib/server/schemaService.ts with getSchema, getSchemaForConnection, invalidateSchemaCache, getTableSchemaOnly, describeTable. 30-second cache implemented. Corruption fix applied. Tests not yet written."
+		},
+		{
+			"id": "core-005",
+			"phase": "Core Services",
+			"title": "Implement query execution service with pagination",
+			"description": "Create src/lib/server/queryService.ts that accepts a SQL string, executes it against DuckDB, and returns a QueryResult with columns, rows (as arrays), rowCount, and durationMs. Implement preview pagination: if the query has no LIMIT, append LIMIT 1000 OFFSET 0 for preview mode. Support page navigation by adjusting OFFSET. Handle syntax errors and return structured error objects with message and position. Log all executions to _dw_ingest_log.",
+			"acceptanceCriteria": [
+				"TDD: Write test that executing 'SELECT 1 AS col' returns { columns: ['col'], rows: [[1]], rowCount: 1 }",
+				"TDD: Write test that executing invalid SQL throws a structured error with message and position",
+				"TDD: Write test that preview mode appends LIMIT 1000 OFFSET 0 to queries without LIMIT",
+				"TDD: Write test that a query already containing LIMIT does not get double-limited",
+				"TDD: Write test that execution time is captured and returned in milliseconds",
+				"TDD: Write test that execution is logged to _dw_ingest_log with correct fields",
+				"TDD: Refactor to extract pagination logic into a paginateQuery helper",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-3",
+			"implementationNotes": "Service created in src/lib/server/queryService.ts with executeQuery, executePreviewQuery, getQueryRowCount, validateQuery, logExecution. Pagination with paginateQuery helper (LIMIT/OFFSET detection). Tests not yet written."
+		},
+		{
+			"id": "core-006",
+			"phase": "Core Services",
+			"title": "Implement field linking detection service",
+			"description": "Create src/lib/server/fieldLinkerService.ts that scans all non-_dw_ tables in DuckDB and detects columns with identical names across different tables. For each match, insert a row into _dw_field_links with status 'suggested'. Exclude self-references (same table). Support configurable exclusion patterns for common non-relational columns (id, created_at, updated_at). Provide acceptLink(id), rejectLink(id), getLinksForTable(tableName), getAllPendingSuggestions(). Run detection after every pipeline execution.",
+			"acceptanceCriteria": [
+				"TDD: Write test that detecting matching 'user_id' in two tables creates a 'suggested' link in _dw_field_links",
+				"TDD: Write test that detection does not create self-referencing links within the same table",
+				"TDD: Write test that acceptLink changes status to 'accepted' in _dw_field_links",
+				"TDD: Write test that rejectLink changes status to 'rejected' and sets rejected_at timestamp",
+				"TDD: Write test that adding a new table triggers re-evaluation and new suggestions",
+				"TDD: Write test that excluded column names (id, created_at) are skipped during detection",
+				"TDD: Refactor to load exclusion patterns from a configurable source",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-6",
+			"implementationNotes": "Service created in src/lib/server/fieldLinkerService.ts with detectAndCreateLinks, acceptLink, rejectLink, getLinksForTable, getAllPendingSuggestions, getLinks. Configurable exclusion patterns with setExclusionPatterns. Tests not yet written."
+		},
+		{
+			"id": "api-001",
+			"phase": "API Routes",
+			"title": "Create SvelteKit API routes for connection management",
+			"description": "Create src/routes/api/connections/+server.ts with GET (list all connections, credentials stripped) and POST (create new connection). Create src/routes/api/connections/[id]/+server.ts with GET (single connection, credentials stripped), PATCH (update config), DELETE (remove connection). Create src/routes/api/connections/[id]/test/+server.ts with POST (test connection validity). All routes delegate to connectionService and return JSON responses.",
+			"acceptanceCriteria": [
+				"TDD: Write test that POST /api/connections with valid file config creates a connection and returns 201 with the connection object",
+				"TDD: Write test that GET /api/connections returns all connections without credential fields",
+				"TDD: Write test that PATCH /api/connections/[id] updates config and returns 200",
+				"TDD: Write test that DELETE /api/connections/[id] removes the connection and returns 204",
+				"TDD: Write test that POST /api/connections/[id]/test returns connection test result",
+				"TDD: Write test that invalid request body returns 400 with validation error details",
+				"TDD: Refactor to extract request validation into a shared validateRequest utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "Routes created: src/routes/api/connections/+server.ts (GET list, POST create), src/routes/api/connections/[id]/+server.ts (GET, PATCH, DELETE with dependent pipeline check), src/routes/api/connections/[id]/test/+server.ts (POST test). Tests not yet written."
+		},
+		{
+			"id": "api-002",
+			"phase": "API Routes",
+			"title": "Create SvelteKit API route for file uploads",
+			"description": "Create src/routes/api/upload/+server.ts with POST that accepts multipart form data, processes the uploaded file through fileConnector, creates a connection record in _dw_connections, and returns the inferred schema. Configure SvelteKit's body parser for file size limits (default 500MB). Handle multiple file formats (CSV, Parquet, JSON) based on file extension or content detection.",
+			"acceptanceCriteria": [
+				"TDD: Write test that POST /api/upload with a CSV file returns 201 with schema and connection ID",
+				"TDD: Write test that POST /api/upload with unsupported file type returns 415 with error",
+				"TDD: Write test that POST /api/upload exceeding size limit returns 413 with error",
+				"TDD: Write test that uploaded file is stored in the configured uploads directory",
+				"TDD: Write test that a connection record is created in _dw_connections for the upload",
+				"TDD: Refactor to extract file type validation into a shared utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-1",
+			"implementationNotes": "Route created in src/routes/api/upload/+server.ts with file validation, format detection, size limit check, processFileUpload delegation. Tests not yet written."
+		},
+		{
+			"id": "api-003",
+			"phase": "API Routes",
+			"title": "Create SvelteKit API routes for query execution and schema introspection",
+			"description": "Create src/routes/api/query/+server.ts with POST that accepts { sql, connectionId, page?, pageSize? } and returns QueryResult. Create src/routes/api/schema/+server.ts with GET that returns SchemaInfo for all sources, and src/routes/api/schema/[connectionId]/+server.ts for a specific source. Both delegate to queryService and schemaService respectively.",
+			"acceptanceCriteria": [
+				"TDD: Write test that POST /api/query with valid SQL returns 200 with QueryResult (columns, rows, rowCount, durationMs)",
+				"TDD: Write test that POST /api/query with invalid SQL returns 400 with structured error",
+				"TDD: Write test that POST /api/query with pagination params returns correct page of results",
+				"TDD: Write test that GET /api/schema returns schema tree for all sources",
+				"TDD: Write test that GET /api/schema/[connectionId] returns schema for specific source only",
+				"TDD: Refactor to add rate limiting middleware to prevent query abuse",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-2, FR-3",
+			"implementationNotes": "Routes created: src/routes/api/query/+server.ts (POST with validation and pagination), src/routes/api/schema/+server.ts (GET all), src/routes/api/schema/[connectionId]/+server.ts (GET by connection). Tests not yet written."
+		},
+		{
+			"id": "api-004",
+			"phase": "API Routes",
+			"title": "Create SvelteKit API routes for pipeline management",
+			"description": "Create src/routes/api/pipelines/+server.ts with GET (list all pipelines) and POST (create pipeline). Create src/routes/api/pipelines/[id]/+server.ts with GET (pipeline detail), PATCH (update config), DELETE (remove pipeline). Create src/routes/api/pipelines/[id]/run/+server.ts with POST (manual trigger execution). Create src/routes/api/pipelines/[id]/history/+server.ts with GET (execution log from _dw_ingest_log). Pipeline creation triggers initial execution.",
+			"acceptanceCriteria": [
+				"TDD: Write test that POST /api/pipelines with valid data creates pipeline, executes it, and returns 201",
+				"TDD: Write test that GET /api/pipelines returns all pipelines with metadata (rowCount, lastExecutedAt)",
+				"TDD: Write test that POST /api/pipelines/[id]/run triggers execution and returns 200 with results",
+				"TDD: Write test that GET /api/pipelines/[id]/history returns execution log entries",
+				"TDD: Write test that DELETE /api/pipelines/[id] removes pipeline and its target table",
+				"TDD: Write test that pipeline name collision returns 409 with conflict error",
+				"TDD: Refactor to extract pipeline execution into a reusable runPipeline helper",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-4, FR-5",
+			"implementationNotes": "Routes created: src/routes/api/pipelines/+server.ts (GET list with search/filter, POST create with validation), src/routes/api/pipelines/[id]/+server.ts (GET, PATCH, DELETE with table drop), src/routes/api/pipelines/[id]/run/+server.ts (POST — depends on pipelineService NOT YET CREATED), src/routes/api/pipelines/[id]/history/+server.ts (GET paginated). NOTE: run route imports from pipelineService which doesn't exist yet."
+		},
+		{
+			"id": "api-005",
+			"phase": "API Routes",
+			"title": "Create SvelteKit API routes for field links",
+			"description": "Create src/routes/api/links/+server.ts with GET (list all links, filterable by status and table). Create src/routes/api/links/[id]/accept/+server.ts with POST (accept suggestion). Create src/routes/api/links/[id]/reject/+server.ts with POST (reject suggestion). Create src/routes/api/links/detect/+server.ts with POST (trigger link detection for all tables or a specific table).",
+			"acceptanceCriteria": [
+				"TDD: Write test that GET /api/links returns all links with from/to table and column info",
+				"TDD: Write test that GET /api/links?status=suggested returns only pending suggestions",
+				"TDD: Write test that POST /api/links/[id]/accept changes status to 'accepted' and returns 200",
+				"TDD: Write test that POST /api/links/[id]/reject changes status to 'rejected' and returns 200",
+				"TDD: Write test that POST /api/links/detect triggers field linking and returns new suggestion count",
+				"TDD: Refactor to add batch accept/reject endpoints for multiple links",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "in_progress",
+			"mapsTo": "FR-6",
+			"implementationNotes": "Routes created: src/routes/api/links/+server.ts (GET with status/tableName/limit filters), src/routes/api/links/[id]/accept/+server.ts (POST), src/routes/api/links/[id]/reject/+server.ts (POST). MISSING: src/routes/api/links/detect/+server.ts (POST trigger detection). Tests not yet written."
+		},
+		{
+			"id": "pipeline-001",
+			"phase": "Pipeline Engine",
+			"title": "Implement pipeline service with execution logic",
+			"description": "Create src/lib/server/pipelineService.ts that handles pipeline lifecycle: createPipeline(name, connectionId, queryText, loadingMode, scheduleConfig?), executePipeline(pipelineId, triggerType), deletePipeline(pipelineId). executePipeline: reads the pipeline from _dw_pipelines, decrypts connection credentials, executes the query, creates/replaces the target table, updates row_count/column_count/last_executed_at in _dw_pipelines, logs to _dw_ingest_log, and triggers field linking detection. Target table names are derived from pipeline name (sanitized). Reject names starting with _dw_.",
+			"acceptanceCriteria": [
+				"TDD: Write test that createPipeline inserts into _dw_pipelines and generates a sanitized target table name",
+				"TDD: Write test that executePipeline creates a target table with query results and updates metadata",
+				"TDD: Write test that executePipeline logs to _dw_ingest_log with correct trigger type",
+				"TDD: Write test that executePipeline on a file-source pipeline re-reads the file from disk",
+				"TDD: Write test that executePipeline on a missing source file sets status to 'failed' with error text",
+				"TDD: Write test that pipeline name starting with '_dw_' is rejected with validation error",
+				"TDD: Write test that re-executing a pipeline replaces the target table data",
+				"TDD: Refactor to extract target table name sanitization into a separate utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-4, FR-5",
+			"implementationNotes": "NOT YET CREATED. The pipeline run route (api-004) imports executePipeline from this service. This is a dependency that must be created next."
+		},
+		{
+			"id": "pipeline-002",
+			"phase": "Pipeline Engine",
+			"title": "Implement server-side scheduler for timed pipeline execution",
+			"description": "Create src/lib/server/schedulerService.ts that manages scheduled pipeline execution using Node.js setInterval. On startup, load all scheduled pipelines from _dw_pipelines and register timers. provide registerSchedule(pipelineId, scheduleConfig), unregisterSchedule(pipelineId), startAll(), stopAll(). Detect missed executions on startup by comparing last_executed_at with the expected schedule, and optionally catch up. The scheduler runs independently of any browser connection.",
+			"acceptanceCriteria": [
+				"TDD: Write test that registering a schedule sets up an interval timer that executes the pipeline",
+				"TDD: Write test that unregistering a schedule clears the interval timer",
+				"TDD: Write test that startAll loads all scheduled pipelines from _dw_pipelines and registers them",
+				"TDD: Write test that the scheduler detects missed executions by comparing last_executed_at with schedule",
+				"TDD: Write test that stopAll clears all interval timers",
+				"TDD: Write test that a schedule config with interval 'Every 6 hours' correctly converts to ms",
+				"TDD: Refactor to support cron expression parsing for complex schedules",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-7"
+		},
+		{
+			"id": "pipeline-003",
+			"phase": "Pipeline Engine",
+			"title": "Implement webhook endpoint for event-driven pipelines",
+			"description": "Create src/routes/api/webhooks/[path]/+server.ts that accepts POST requests and triggers the matching pipeline. Look up the pipeline by webhook_path in _dw_pipelines. Validate the webhook (optional: support a shared secret via query param or header). Execute the pipeline with triggerType 'webhook'. Return 200 with execution result or 404 if no pipeline matches the path. Log each webhook invocation to _dw_ingest_log.",
+			"acceptanceCriteria": [
+				"TDD: Write test that POST /api/webhooks/[valid-path] triggers the matching pipeline and returns 200",
+				"TDD: Write test that POST /api/webhooks/[invalid-path] returns 404",
+				"TDD: Write test that webhook execution logs to _dw_ingest_log with trigger 'webhook'",
+				"TDD: Write test that concurrent webhook calls to the same pipeline are serialized",
+				"TDD: Write test that webhook body is passed through to the pipeline execution context",
+				"TDD: Refactor to add optional webhook secret validation via X-Webhook-Secret header",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-7"
+		},
+		{
+			"id": "pipeline-004",
+			"phase": "Pipeline Engine",
+			"title": "Implement server startup hooks for state recovery",
+			"description": "Create src/hooks.server.ts (or extend existing) that runs on SvelteKit server startup: initialize DuckDB service (open database, verify schema), start the scheduler (load and register all scheduled pipelines), validate connection statuses (mark stale connections as 'failed'), and log startup. On shutdown (process SIGTERM/SIGINT): gracefully close DuckDB, stop scheduler, and log shutdown.",
+			"acceptanceCriteria": [
+				"TDD: Write test that server startup initializes DuckDB and creates internal schema if missing",
+				"TDD: Write test that server startup loads scheduled pipelines and registers them with the scheduler",
+				"TDD: Write test that server startup validates connections and marks unreachable ones as 'failed'",
+				"TDD: Write test that server shutdown gracefully closes DuckDB connection",
+				"TDD: Write test that a corrupted DuckDB file produces a clear error on startup",
+				"TDD: Refactor to add health check endpoint (GET /api/health) that verifies DuckDB connectivity",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-9"
+		},
+		{
+			"id": "ui-001",
+			"phase": "UI Components",
+			"title": "Build ConnectionPanel component with source type selector",
+			"description": "Create src/lib/components/ingest/ConnectionPanel.svelte — a modal/slide-over component with three source type options: Database, File, API. Each type renders the appropriate form. File tab includes drag-and-drop upload area that POSTs to /api/upload. Database tab has host/port/database/username/password fields and a Test Connection button. API tab has URL/method/headers/body fields. On successful connection, dispatch a 'connected' event with the connection data. Use existing ui-lib.css styles.",
+			"acceptanceCriteria": [
+				"TDD: Write test that ConnectionPanel renders three source type selection cards",
+				"TDD: Write test that clicking 'File' tab shows file upload area with drag-and-drop support",
+				"TDD: Write test that clicking 'Database' tab shows host, port, database, username, password inputs",
+				"TDD: Write test that clicking 'API' tab shows URL, method, headers inputs",
+				"TDD: Write test that submitting a file upload calls POST /api/upload and shows success state",
+				"TDD: Write test that Test Connection button calls POST /api/connections/[id]/test",
+				"TDD: Refactor to extract each source type form into its own component (DatabaseForm, FileForm, ApiForm)",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-1"
+		},
+		{
+			"id": "ui-002",
+			"phase": "UI Components",
+			"title": "Build SchemaTree component for schema exploration",
+			"description": "Create src/lib/components/ingest/SchemaTree.svelte — a collapsible tree that fetches schema from GET /api/schema and renders source → tables → columns with type badges. Expand/collapse tables to show columns. Double-click a table or column to dispatch an 'insert' event with the reference string. Include a search input that filters visible tables. Auto-refresh schema when a new connection is added.",
+			"acceptanceCriteria": [
+				"TDD: Write test that SchemaTree fetches schema on mount and renders tables as expandable groups",
+				"TDD: Write test that expanding a table shows columns with type badges (VARCHAR, BIGINT, etc.)",
+				"TDD: Write test that double-clicking a column dispatches 'insert' event with 'table.column' reference",
+				"TDD: Write test that typing in search filters visible tables matching the query",
+				"TDD: Write test that adding a new connection triggers schema refresh",
+				"TDD: Refactor to support lazy-loading of column details on table expand",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-2"
+		},
+		{
+			"id": "ui-003",
+			"phase": "UI Components",
+			"title": "Build SqlEditor component with preview results table",
+			"description": "Create src/lib/components/ingest/SqlEditor.svelte — a SQL textarea with basic syntax highlighting (use a lightweight approach like CodeMirror or a styled textarea with keyword coloring). Below the editor, render preview results as a paginated table using existing ui-lib.css table styles. Include 'Preview' button (POST /api/query) and 'Save as Ingest' button (opens SaveIngestDialog). Handle loading spinner, error display, and empty results state.",
+			"acceptanceCriteria": [
+				"TDD: Write test that SqlEditor renders a textarea, Preview button, and Save as Ingest button",
+				"TDD: Write test that clicking Preview with valid SQL calls POST /api/query and displays results table",
+				"TDD: Write test that clicking Preview with invalid SQL shows inline error from server response",
+				"TDD: Write test that result table renders column headers from query response metadata",
+				"TDD: Write test that pagination controls appear when rowCount exceeds page size",
+				"TDD: Write test that clicking 'Next Page' fetches the next offset from the server",
+				"TDD: Refactor to extract ResultTable into its own component for reuse in pipeline details",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-3"
+		},
+		{
+			"id": "ui-004",
+			"phase": "UI Components",
+			"title": "Build WarehouseTableList component",
+			"description": "Create src/lib/components/ingest/WarehouseTableList.svelte — a side panel that fetches pipelines from GET /api/pipelines and renders them as table entries. Each entry shows: pipeline name, source connection name, row count, column count, last executed timestamp, execution status badge, and loading mode icon (play/clock/webhook). Include search bar and source filter dropdown. Clicking an entry opens a detail view. 'Run Now' button calls POST /api/pipelines/[id]/run. Unexecuted pipelines show 'Not yet loaded' badge.",
+			"acceptanceCriteria": [
+				"TDD: Write test that WarehouseTableList fetches pipelines on mount and renders all entries",
+				"TDD: Write test that each entry shows pipeline name, source, row count, status, and loading mode icon",
+				"TDD: Write test that typing in search bar filters entries by pipeline name",
+				"TDD: Write test that selecting a source filter shows only pipelines from that source",
+				"TDD: Write test that clicking 'Run Now' calls POST /api/pipelines/[id]/run and refreshes the list",
+				"TDD: Write test that unexecuted pipelines show 'Not yet loaded' badge",
+				"TDD: Refactor to add sort options (by name, last executed, row count)",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-5"
+		},
+		{
+			"id": "ui-005",
+			"phase": "UI Components",
+			"title": "Build SaveIngestDialog component",
+			"description": "Create src/lib/components/ingest/SaveIngestDialog.svelte — a modal that opens when the user clicks 'Save as Ingest' from the SqlEditor. Fields: pipeline name (required, validated for uniqueness via API), loading mode selector (on-demand / scheduled / event-driven). When 'scheduled' is selected, show interval input (minutes or cron expression). When 'event-driven' is selected, show the auto-generated webhook path and copy button. On submit, call POST /api/pipelines. Show the webhook URL after creation for event-driven mode.",
+			"acceptanceCriteria": [
+				"TDD: Write test that SaveIngestDialog renders name input and loading mode radio buttons",
+				"TDD: Write test that selecting 'Scheduled' reveals interval configuration input",
+				"TDD: Write test that selecting 'Event-driven' reveals webhook path display with copy button",
+				"TDD: Write test that submitting without a name shows validation error",
+				"TDD: Write test that submitting with a duplicate name shows conflict error from API",
+				"TDD: Write test that successful creation closes the dialog and dispatches 'created' event",
+				"TDD: Refactor to extract LoadingModeConfig into its own component",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-4"
+		},
+		{
+			"id": "ui-006",
+			"phase": "UI Components",
+			"title": "Build FieldLinkIndicator component for linked columns",
+			"description": "Create src/lib/components/ingest/FieldLinkIndicator.svelte — a small icon/badge that appears next to columns in the schema tree and warehouse table list when those columns have links. Fetches link data from GET /api/links. Clicking a 'suggested' indicator shows a popover with the linked table/column and Accept/Reject buttons. Clicking an 'accepted' indicator shows the linked table/column read-only. Accept calls POST /api/links/[id]/accept, Reject calls POST /api/links/[id]/reject.",
+			"acceptanceCriteria": [
+				"TDD: Write test that FieldLinkIndicator renders a link icon for columns with links fetched from API",
+				"TDD: Write test that clicking a suggested link shows popover with accept/reject actions",
+				"TDD: Write test that clicking accept calls POST /api/links/[id]/accept and updates the indicator",
+				"TDD: Write test that clicking reject calls POST /api/links/[id]/reject and hides the suggestion",
+				"TDD: Write test that accepted links show a solid link icon, suggested links show a dashed icon",
+				"TDD: Refactor to accept link data as a prop rather than fetching internally for reuse",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-6"
+		},
+		{
+			"id": "ui-007",
+			"phase": "UI Components",
+			"title": "Build PipelineDetail view component",
+			"description": "Create src/lib/components/ingest/PipelineDetail.svelte — a detail panel that shows when a user clicks a pipeline in the warehouse list. Displays: full query text (read-only SQL view), last result preview table (paginated, fetched via POST /api/query with the pipeline's query), execution history (from GET /api/pipelines/[id]/history), pipeline config (loading mode, schedule/webhook details), and Delete pipeline button. For on-demand pipelines, show a prominent 'Run Now' button.",
+			"acceptanceCriteria": [
+				"TDD: Write test that PipelineDetail fetches pipeline data on mount and renders all sections",
+				"TDD: Write test that the query text is displayed in a formatted code block",
+				"TDD: Write test that execution history shows a list of past runs with status, timestamp, and duration",
+				"TDD: Write test that 'Run Now' calls POST /api/pipelines/[id]/run and refreshes the detail",
+				"TDD: Write test that 'Delete' confirms via dialog and calls DELETE /api/pipelines/[id]",
+				"TDD: Refactor to extract ExecutionHistory into its own component",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-5"
+		},
+		{
+			"id": "page-001",
+			"phase": "Page Integration",
+			"title": "Rewrite homepage as the ingest workspace layout",
+			"description": "Rewrite src/routes/+page.svelte to replace the static landing content with the ingest workspace: three-panel layout with SchemaTree (left), SqlEditor (center), WarehouseTableList (right). Keep the Header component. The 'Connect' button in the header opens ConnectionPanel. Wire all components together: connecting a source populates SchemaTree, running a query shows preview, saving a pipeline adds to WarehouseTableList. On page load, fetch all state from server APIs (connections, pipelines, links) to hydrate the UI. Ensure responsive layout with collapsible panels on mobile.",
+			"acceptanceCriteria": [
+				"TDD: Write test that the page renders three panels in desktop layout",
+				"TDD: Write test that clicking 'Connect' opens the ConnectionPanel modal",
+				"TDD: Write test that connecting a file source populates the SchemaTree via API",
+				"TDD: Write test that running a query and saving it adds an entry to WarehouseTableList",
+				"TDD: Write test that field link indicators appear on matching columns after loading two tables",
+				"TDD: Write test that refreshing the page restores all state from server APIs",
+				"TDD: Refactor to extract panel layout into an IngestWorkspace container component",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 1,
+			"status": "pending",
+			"mapsTo": "FR-1, FR-2, FR-3, FR-4, FR-5, FR-6, FR-9"
+		},
+		{
+			"id": "edge-001",
+			"phase": "Edge Cases",
+			"title": "Handle stale connections and reconnect flow",
+			"description": "Add error handling in connectionService for connections that fail on re-execution (server down, credentials changed, file deleted). Set connection status to 'failed' in _dw_connections. In the UI, display a 'Connection failed' status badge on the connection in the schema tree with a 'Reconnect' button. Reconnect opens the ConnectionPanel pre-filled with existing config (credentials masked). Successful reconnection updates the encrypted config and resets status to 'active'.",
+			"acceptanceCriteria": [
+				"TDD: Write test that a failed database connection on pipeline execution sets status to 'failed' in _dw_connections",
+				"TDD: Write test that a missing source file sets connection status to 'failed' with error text 'Source file not found'",
+				"TDD: Write test that UI displays 'Connection failed' badge for failed connections",
+				"TDD: Write test that reconnecting updates the config and resets status to 'active'",
+				"TDD: Refactor to add retry logic with exponential backoff for transient connection failures",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 2,
+			"status": "pending",
+			"mapsTo": "Edge Cases"
+		},
+		{
+			"id": "edge-002",
+			"phase": "Edge Cases",
+			"title": "Handle schema drift between pipeline executions",
+			"description": "Add schema change detection in pipelineService: before executing a saved pipeline, run DESCRIBE on the source and compare column names/types against the stored target table schema. If columns were added, removed, or had type changes, log a warning to _dw_ingest_log and update the target table schema. The UI should show a schema drift warning in PipelineDetail with a diff view.",
+			"acceptanceCriteria": [
+				"TDD: Write test that detecting a new column in source during pipeline execution logs a schema drift warning",
+				"TDD: Write test that detecting a removed column logs a warning and updates target table",
+				"TDD: Write test that schema drift is recorded in _dw_ingest_log.error_text",
+				"TDD: Write test that pipeline execution continues after schema drift with updated columns",
+				"TDD: Refactor to extract schema diff computation into a reusable schemaDiffer utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 2,
+			"status": "pending",
+			"mapsTo": "Edge Cases"
+		},
+		{
+			"id": "edge-003",
+			"phase": "Edge Cases",
+			"title": "Handle empty results, oversized responses, and server disk errors",
+			"description": "Implement robust handling for: (1) queries returning zero rows — create target table with correct columns but no data, log as success with rowCount: 0, show 'No results' in UI. (2) API responses exceeding row limit — truncate, log warning, show truncation notice in UI. (3) DuckDB disk full errors — catch write failures, set pipeline status to 'failed', show disk error in UI with suggestion to free space or delete old data.",
+			"acceptanceCriteria": [
+				"TDD: Write test that a query returning 0 rows creates the target table with correct schema but no data",
+				"TDD: Write test that an API response with >10K rows truncates and logs warning to _dw_ingest_log",
+				"TDD: Write test that DuckDB write failure (disk full) is caught and sets pipeline status to 'failed'",
+				"TDD: Write test that UI shows 'No results' message with column headers for empty result sets",
+				"TDD: Write test that UI shows truncation notice for oversized API responses",
+				"TDD: Refactor to add a storage metrics helper that reports DuckDB file size and available disk space",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 2,
+			"status": "pending",
+			"mapsTo": "Edge Cases"
+		},
+		{
+			"id": "edge-004",
+			"phase": "Edge Cases",
+			"title": "Handle concurrent pipeline executions and server crash recovery",
+			"description": "Implement execution queuing: if a pipeline is already running (status 'running' in _dw_ingest_log), queue the new execution and run when the current one finishes. On server startup, detect _dw_ingest_log entries with status 'running' (from a crashed execution) and mark them as 'failed' with error text 'Server crashed during execution'. Re-register all scheduled pipelines from _dw_pipelines.",
+			"acceptanceCriteria": [
+				"TDD: Write test that concurrent execution requests for the same pipeline are serialized",
+				"TDD: Write test that concurrent execution requests for different pipelines run in parallel",
+				"TDD: Write test that server startup detects 'running' log entries and marks them as 'failed'",
+				"TDD: Write test that server startup re-registers all scheduled pipelines",
+				"TDD: Refactor to add an ExecutionQueue class with configurable concurrency limits",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 2,
+			"status": "pending",
+			"mapsTo": "Edge Cases"
+		},
+		{
+			"id": "edge-005",
+			"phase": "Edge Cases",
+			"title": "Handle duplicate column names and reserved table names",
+			"description": "In queryService: detect and disambiguate duplicate column names from JOIN results by prefixing with table alias (e.g., 'users.id' vs 'orders.id'). In pipelineService: reject target table names starting with '_dw_' as reserved. Reject names with invalid SQL characters. Sanitize pipeline names to valid DuckDB identifiers.",
+			"acceptanceCriteria": [
+				"TDD: Write test that a JOIN producing duplicate column names returns disambiguated names (table.col)",
+				"TDD: Write test that creating a pipeline with target table '_dw_test' is rejected as reserved",
+				"TDD: Write test that pipeline names with spaces are sanitized to underscores",
+				"TDD: Write test that pipeline names with special SQL characters are rejected",
+				"TDD: Refactor to extract name validation into a shared validateTableName utility",
+				"Task Logging: .specs/ingest-to-model/tasks-log.json -> task_id | title | summary | is_working | timestamp | notes | decisions_made",
+				"Code Review: Use section -> 2. Code Review (Karpathy Guidelines) in .opencode/skills/te9-spec/SKILL.md",
+				"Update Docs: Use section -> 3. Documentation Updates in .opencode/skills/te9-spec/SKILL.md"
+			],
+			"priority": 2,
+			"status": "pending",
+			"mapsTo": "Edge Cases"
+		}
+	],
+	"tddWorkflow": {
+		"enforced": true,
+		"cycle": "RED-GREEN-REFACTOR",
+		"rules": [
+			"Write test first (RED) - test must fail",
+			"Write minimal code to pass (GREEN) - no optimization",
+			"Refactor only after test passes (REFACTOR) - maintain quality",
+			"All tasks must follow TDD cycle as acceptance criteria"
+		]
+	}
+}
