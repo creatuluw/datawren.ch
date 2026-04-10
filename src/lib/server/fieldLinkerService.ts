@@ -14,7 +14,16 @@ import type { FieldLinkId, FieldLinkStatus } from '$lib/types/ingest';
 // ============================================================================
 
 /** Column names to exclude from linking (common non-relational columns) */
-const DEFAULT_EXCLUDED_COLUMNS = ['id', 'created_at', 'updated_at', 'created_at', 'modified_at', 'deleted_at', 'version', 'row_num'];
+const DEFAULT_EXCLUDED_COLUMNS = [
+	'id',
+	'created_at',
+	'updated_at',
+	'created_at',
+	'modified_at',
+	'deleted_at',
+	'version',
+	'row_num'
+];
 
 /** Configurable exclusion patterns */
 let excludedColumnPatterns: string[] = [...DEFAULT_EXCLUDED_COLUMNS];
@@ -66,9 +75,7 @@ export function resetExclusionPatterns(): void {
 function isExcludedColumn(columnName: string): boolean {
 	const lower = columnName.toLowerCase();
 	return excludedColumnPatterns.some(
-		(pattern) =>
-			lower === pattern.toLowerCase() ||
-			lower.includes(pattern.toLowerCase())
+		(pattern) => lower === pattern.toLowerCase() || lower.includes(pattern.toLowerCase())
 	);
 }
 
@@ -108,7 +115,7 @@ async function getAllColumnOccurrences(): Promise<ColumnOccurrence[]> {
 			 FROM information_schema.columns
 			 WHERE table_schema = 'main' AND table_name = $1
 			 ORDER BY ordinal_position`,
-			[table]
+			table
 		);
 
 		for (const col of columns) {
@@ -197,7 +204,10 @@ async function linkExists(
 		`SELECT id FROM _dw_field_links
 		 WHERE from_table = $1 AND from_column = $2
 		   AND to_table = $3 AND to_column = $4`,
-		[fromTable, fromColumn, toTable, toColumn]
+		fromTable,
+		fromColumn,
+		toTable,
+		toColumn
 	);
 	return row?.id || null;
 }
@@ -233,7 +243,11 @@ async function insertSuggestedLink(suggestion: LinkSuggestion): Promise<string> 
 		`INSERT INTO _dw_field_links
 		 (id, from_table, from_column, to_table, to_column, status)
 		 VALUES ($1, $2, $3, $4, $5, 'suggested')`,
-		[id, suggestion.fromTable, suggestion.fromColumn, suggestion.toTable, suggestion.toColumn]
+		id,
+		suggestion.fromTable,
+		suggestion.fromColumn,
+		suggestion.toTable,
+		suggestion.toColumn
 	);
 	return id;
 }
@@ -264,7 +278,7 @@ export async function detectAndCreateLinks(
 	const suggestions = detectLinkSuggestions(occurrences);
 
 	// Insert new links
-	const linksCreated: string[] = [];
+	const linksCreated: FieldLinkId[] = [];
 
 	for (const suggestion of suggestions) {
 		// Skip if link already exists in any status
@@ -299,7 +313,7 @@ export async function acceptLink(linkId: FieldLinkId): Promise<boolean> {
 		`UPDATE _dw_field_links
 		 SET status = 'accepted'
 		 WHERE id = $1 AND status = 'suggested'`,
-		[linkId]
+		linkId
 	);
 	return true; // DuckDB doesn't have easy affected rows count
 }
@@ -316,7 +330,7 @@ export async function rejectLink(linkId: FieldLinkId): Promise<boolean> {
 		`UPDATE _dw_field_links
 		 SET status = 'rejected', rejected_at = current_timestamp
 		 WHERE id = $1 AND status = 'suggested'`,
-		[linkId]
+		linkId
 	);
 	return true;
 }
@@ -331,15 +345,17 @@ export async function rejectLink(linkId: FieldLinkId): Promise<boolean> {
 export async function getLinksForTable(
 	tableName: string,
 	status?: FieldLinkStatus
-): Promise<Array<{
-	id: FieldLinkId;
-	fromTable: string;
-	fromColumn: string;
-	toTable: string;
-	toColumn: string;
-	status: FieldLinkStatus;
-	createdAt: Date;
-}>> {
+): Promise<
+	Array<{
+		id: FieldLinkId;
+		fromTable: string;
+		fromColumn: string;
+		toTable: string;
+		toColumn: string;
+		status: FieldLinkStatus;
+		createdAt: Date;
+	}>
+> {
 	let sql = `
 		SELECT id, from_table, from_column, to_table, to_column, status, created_at
 		FROM _dw_field_links
@@ -380,14 +396,16 @@ export async function getLinksForTable(
  *
  * @returns Array of suggested links
  */
-export async function getAllPendingSuggestions(): Promise<Array<{
-	id: FieldLinkId;
-	fromTable: string;
-	fromColumn: string;
-	toTable: string;
-	toColumn: string;
-	createdAt: Date;
-}>> {
+export async function getAllPendingSuggestions(): Promise<
+	Array<{
+		id: FieldLinkId;
+		fromTable: string;
+		fromColumn: string;
+		toTable: string;
+		toColumn: string;
+		createdAt: Date;
+	}>
+> {
 	const rows = await all<{
 		id: string;
 		from_table: string;
@@ -422,16 +440,18 @@ export async function getLinks(options?: {
 	status?: FieldLinkStatus;
 	tableName?: string;
 	limit?: number;
-}): Promise<Array<{
-	id: FieldLinkId;
-	fromTable: string;
-	fromColumn: string;
-	toTable: string;
-	toColumn: string;
-	status: FieldLinkStatus;
-	rejectedAt: Date | null;
-	createdAt: Date;
-}>> {
+}): Promise<
+	Array<{
+		id: FieldLinkId;
+		fromTable: string;
+		fromColumn: string;
+		toTable: string;
+		toColumn: string;
+		status: FieldLinkStatus;
+		rejectedAt: Date | null;
+		createdAt: Date;
+	}>
+> {
 	const conditions: string[] = [];
 	const params: unknown[] = [];
 	let paramIndex = 1;

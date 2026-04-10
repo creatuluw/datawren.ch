@@ -1,136 +1,192 @@
 <script lang="ts">
 	import Header from '$lib/components/Header.svelte';
-	import Plug from '@lucide/svelte/icons/plug';
+	import ConnectionPanel from '$lib/components/ingest/ConnectionPanel.svelte';
+	import SchemaTree from '$lib/components/ingest/SchemaTree.svelte';
+	import SqlEditor from '$lib/components/ingest/SqlEditor.svelte';
+	import WarehouseTableList from '$lib/components/ingest/WarehouseTableList.svelte';
+	import SaveIngestDialog from '$lib/components/ingest/SaveIngestDialog.svelte';
+	import PipelineDetail from '$lib/components/ingest/PipelineDetail.svelte';
+
+	let showConnectionPanel = $state(false);
+	let showSaveDialog = $state(false);
+	let editorSql = $state('');
+	let activeConnectionId = $state('');
+	let selectedPipeline = $state<{
+		id: string;
+		name: string;
+		queryText: string;
+		targetTable: string;
+		loadingMode: string;
+		scheduleConfig: Record<string, unknown> | null;
+		webhookPath: string | null;
+		rowCount: number;
+		columnCount: number;
+		lastExecutedAt: string | null;
+		lastExecutionStatus: string | null;
+		lastErrorText: string | null;
+		connectionName?: string;
+	} | null>(null);
+
+	function handleConnected(connection: {
+		id: string;
+		type: string;
+		name: string;
+		status: string;
+		config: Record<string, unknown>;
+	}) {
+		activeConnectionId = connection.id;
+		showConnectionPanel = false;
+	}
+
+	function handleInsert(detail: { reference: string }) {
+		editorSql += ' ' + detail.reference;
+	}
+
+	function handlePreview(detail: { sql: string }) {
+		editorSql = detail.sql;
+	}
+
+	function handleSaveRequest(detail: { sql: string }) {
+		editorSql = detail.sql;
+		showSaveDialog = true;
+	}
+
+	function handlePipelineCreated(_result: {
+		id: string;
+		name: string;
+		webhookPath: string | null;
+	}) {
+		showSaveDialog = false;
+	}
+
+	function handlePipelineSelect(pipeline: {
+		id: string;
+		name: string;
+		targetTable: string;
+		loadingMode: string;
+		queryText?: string;
+		scheduleConfig?: Record<string, unknown> | null;
+		webhookPath?: string | null;
+		rowCount: number;
+		columnCount: number;
+		lastExecutedAt: string | null;
+		lastExecutionStatus: string | null;
+		lastErrorText: string | null;
+		connectionName?: string;
+	}) {
+		selectedPipeline = {
+			...pipeline,
+			queryText: pipeline.queryText ?? '',
+			scheduleConfig: pipeline.scheduleConfig ?? null,
+			webhookPath: pipeline.webhookPath ?? null
+		};
+	}
+
+	function refreshWarehouse() {}
 </script>
 
 <svelte:head>
-	<title>DataWren — Intelligent Data Engineering</title>
+	<title>DataWren — Ingest Workspace</title>
 	<meta
 		name="description"
-		content="DataWren helps you build, monitor, and optimize your data pipelines with confidence."
+		content="Connect data sources, write queries, and build ingest pipelines."
 	/>
 </svelte:head>
 
-<div class="page-wrapper">
-	<Header />
+<div class="workspace">
+	<Header onConnect={() => (showConnectionPanel = true)} />
 
-	<!-- Main Content -->
-	<main class="main-content">
-		<div class="connect-section">
-			<h1 class="connect-title">
-				Welcome to
-				<span
-					style="background: linear-gradient(135deg, var(--accent) 0%, var(--fg) 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;"
-					>DataWren</span
-				>
-			</h1>
-			<p class="connect-description">
-				Connect your data sources and start building intelligent pipelines.
-			</p>
-			<button class="btn btn-primary btn-lg connect-btn">
-				<Plug size={20} />
-				Connect
-			</button>
-		</div>
+	<main class="workspace-main">
+		<aside class="panel-left">
+			<SchemaTree oninsert={handleInsert} />
+		</aside>
+
+		<section class="panel-center">
+			{#if selectedPipeline}
+				<PipelineDetail
+					pipeline={selectedPipeline}
+					onclose={() => (selectedPipeline = null)}
+					ondeleted={refreshWarehouse}
+					onrefresh={refreshWarehouse}
+				/>
+			{:else}
+				<SqlEditor onsave={handleSaveRequest} onpreview={handlePreview} />
+			{/if}
+		</section>
+
+		<aside class="panel-right">
+			<WarehouseTableList onselect={handlePipelineSelect} />
+		</aside>
 	</main>
-
-	<!-- Footer -->
-	<footer class="footer">
-		<div class="footer-content">
-			<div style="display: flex; align-items: center; gap: 10px; margin-bottom: 1rem;">
-				<svg
-					width="24"
-					height="24"
-					viewBox="0 0 28 28"
-					fill="none"
-					xmlns="http://www.w3.org/2000/svg"
-				>
-					<circle cx="14" cy="14" r="12" stroke="var(--accent)" stroke-width="2.5" fill="none" />
-					<path
-						d="M9 10 L14 18 L19 10"
-						stroke="var(--accent)"
-						stroke-width="2.5"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						fill="none"
-					/>
-				</svg>
-				<span class="font-display" style="font-weight: 700; font-size: 1rem;">DataWren</span>
-			</div>
-			<p style="color: var(--fg-muted); font-size: 0.8125rem; line-height: 1.6; max-width: 300px;">
-				Building the future of data engineering tooling. Open source, developer-first.
-			</p>
-		</div>
-		<div class="footer-bottom">
-			<p style="color: var(--fg-muted); font-size: 0.75rem;">
-				© {new Date().getFullYear()} DataWren. All rights reserved.
-			</p>
-		</div>
-	</footer>
 </div>
 
+{#if showConnectionPanel}
+	<ConnectionPanel onclose={() => (showConnectionPanel = false)} onconnected={handleConnected} />
+{/if}
+
+{#if showSaveDialog}
+	<SaveIngestDialog
+		sql={editorSql}
+		connectionId={activeConnectionId}
+		onclose={() => (showSaveDialog = false)}
+		oncreated={handlePipelineCreated}
+	/>
+{/if}
+
 <style>
-	.page-wrapper {
+	.workspace {
 		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
+		background: var(--bg);
 	}
 
-	.main-content {
+	.workspace-main {
 		flex: 1;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		padding: 4rem 2rem;
+		display: grid;
+		grid-template-columns: 260px 1fr 300px;
+		gap: 0;
+		overflow: hidden;
+		height: calc(100vh - 52px);
 	}
 
-	.connect-section {
-		text-align: center;
+	.panel-left,
+	.panel-right {
+		border-right: 1px solid var(--border);
+		overflow: hidden;
 		display: flex;
 		flex-direction: column;
-		align-items: center;
-		gap: 1.5rem;
+		background: var(--bg-elevated);
 	}
 
-	.connect-title {
-		font-family: 'Bricolage Grotesque', sans-serif;
-		font-size: clamp(2rem, 5vw, 3.5rem);
-		font-weight: 800;
-		line-height: 1.1;
-		letter-spacing: -0.02em;
+	.panel-right {
+		border-right: none;
+		border-left: 1px solid var(--border);
 	}
 
-	.connect-description {
-		font-size: 1.125rem;
-		color: var(--fg-muted);
-		line-height: 1.7;
-		max-width: 460px;
+	.panel-center {
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg);
 	}
 
-	.connect-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.5rem;
-		margin-top: 0.5rem;
-	}
+	@media (max-width: 900px) {
+		.workspace-main {
+			grid-template-columns: 1fr;
+			grid-template-rows: auto 1fr auto;
+		}
 
-	/* Footer */
-	.footer {
-		border-top: 1px solid var(--border);
-		padding: 3rem 2rem 2rem;
-		margin-top: auto;
-		max-width: 1200px;
-		margin-left: auto;
-		margin-right: auto;
-		width: 100%;
-	}
+		.panel-left,
+		.panel-right {
+			border: none;
+			border-bottom: 1px solid var(--border);
+			max-height: 200px;
+		}
 
-	.footer-content {
-		margin-bottom: 2rem;
-	}
-
-	.footer-bottom {
-		border-top: 1px solid var(--border);
-		padding-top: 1.5rem;
+		.panel-right {
+			border-bottom: none;
+			border-top: 1px solid var(--border);
+		}
 	}
 </style>

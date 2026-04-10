@@ -1,6 +1,13 @@
 <script lang="ts">
 	import Sun from '@lucide/svelte/icons/sun';
 	import Moon from '@lucide/svelte/icons/moon';
+	import Plug from '@lucide/svelte/icons/plug';
+
+	interface Props {
+		onConnect?: () => void;
+	}
+
+	let { onConnect }: Props = $props();
 
 	let darkMode = $state(false);
 
@@ -45,11 +52,6 @@
 		</svg>
 		DataWren
 	</a>
-	<div class="navbar-nav">
-		<a href="#features" class="navbar-link">Features</a>
-		<a href="#about" class="navbar-link">About</a>
-		<a href="#status" class="navbar-link">Status</a>
-	</div>
 	<div class="navbar-actions">
 		<button class="theme-toggle" onclick={toggleTheme} aria-label="Toggle theme">
 			{#if !darkMode}
@@ -58,8 +60,9 @@
 				<Moon size={18} />
 			{/if}
 		</button>
-		<a href="#contact" class="btn btn-primary btn-sm" style="text-decoration: none;"
-			>Get Started</a
-		>
+		<button class="btn btn-primary btn-sm" onclick={onConnect}>
+			<Plug size={14} />
+			Connect
+		</button>
 	</div>
 </nav>

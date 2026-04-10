@@ -260,7 +260,7 @@ describe('setup-003: DuckDB Schema Initialization', () => {
 
 		it('TDD: getDatabasePath returns absolute path', () => {
 			const path = getDatabasePath();
-			expect(path).toContain('/') || expect(path).toContain('\\');
+			expect(path.includes('/') || path.includes('\\')).toBe(true);
 		});
 	});
 

@@ -63,7 +63,7 @@ function rowToConnection(row: ConnectionRow): Connection {
 function rowToConnectionPublic(row: ConnectionRow): ConnectionPublic {
 	const connection = rowToConnection(row);
 	// Strip credentials from config for public response
-	const publicConfig = redactConfig(connection.config);
+	const publicConfig = redactConfig(connection.config as unknown as Record<string, unknown>);
 	return {
 		id: connection.id,
 		name: connection.name,
@@ -123,13 +123,12 @@ export async function createConnection(input: CreateConnectionInput): Promise<Co
 	validateConnectionConfig(type, config);
 
 	// Encrypt sensitive fields
-	const encryptedConfig = encryptConfig(config as Record<string, unknown>);
+	const encryptedConfig = encryptConfig(config as unknown as Record<string, unknown>);
 
 	// Check for duplicate name
-	const existing = await get<ConnectionRow>(
-		'SELECT id FROM _dw_connections WHERE name = $1',
-		[name]
-	);
+	const existing = await get<ConnectionRow>('SELECT id FROM _dw_connections WHERE name = $1', [
+		name
+	]);
 	if (existing) {
 		throw new Error(`Connection with name '${name}' already exists`);
 	}
@@ -146,10 +145,7 @@ export async function createConnection(input: CreateConnectionInput): Promise<Co
 	);
 
 	// Fetch and return the created connection (public form)
-	const row = await get<ConnectionRow>(
-		'SELECT * FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const row = await get<ConnectionRow>('SELECT * FROM _dw_connections WHERE id = $1', [id]);
 	if (!row) {
 		throw new Error('Failed to create connection');
 	}
@@ -165,10 +161,7 @@ export async function createConnection(input: CreateConnectionInput): Promise<Co
  * @returns Connection or null if not found
  */
 export async function getConnection(id: ConnectionId): Promise<ConnectionPublic | null> {
-	const row = await get<ConnectionRow>(
-		'SELECT * FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const row = await get<ConnectionRow>('SELECT * FROM _dw_connections WHERE id = $1', [id]);
 	if (!row) return null;
 	return rowToConnectionPublic(row);
 }
@@ -181,15 +174,14 @@ export async function getConnection(id: ConnectionId): Promise<ConnectionPublic 
  * @returns Connection with decrypted config, or null if not found
  */
 export async function getConnectionWithCredentials(id: ConnectionId): Promise<Connection | null> {
-	const row = await get<ConnectionRow>(
-		'SELECT * FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const row = await get<ConnectionRow>('SELECT * FROM _dw_connections WHERE id = $1', [id]);
 	if (!row) return null;
 
 	const connection = rowToConnection(row);
 	// Decrypt the config for internal use
-	connection.config = decryptConfig(connection.config) as ConnectionConfig;
+	connection.config = decryptConfig(
+		connection.config as unknown as Record<string, unknown>
+	) as unknown as ConnectionConfig;
 	return connection;
 }
 
@@ -200,9 +192,7 @@ export async function getConnectionWithCredentials(id: ConnectionId): Promise<Co
  * @returns Array of connections (public form)
  */
 export async function listConnections(): Promise<ConnectionPublic[]> {
-	const rows = await all<ConnectionRow>(
-		'SELECT * FROM _dw_connections ORDER BY created_at DESC'
-	);
+	const rows = await all<ConnectionRow>('SELECT * FROM _dw_connections ORDER BY created_at DESC');
 	return rows.map(rowToConnectionPublic);
 }
 
@@ -221,10 +211,7 @@ export async function updateConnection(
 	patches: Partial<Pick<Connection, 'name' | 'config' | 'status'>>
 ): Promise<ConnectionPublic> {
 	// Check connection exists
-	const existing = await get<ConnectionRow>(
-		'SELECT * FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const existing = await get<ConnectionRow>('SELECT * FROM _dw_connections WHERE id = $1', [id]);
 	if (!existing) {
 		throw new Error(`Connection '${id}' not found`);
 	}
@@ -237,7 +224,7 @@ export async function updateConnection(
 		// Check for duplicate name
 		const nameConflict = await get<ConnectionRow>(
 			'SELECT id FROM _dw_connections WHERE name = $1 AND id != $2',
-			[ patches.name, id ]
+			[patches.name, id]
 		);
 		if (nameConflict) {
 			throw new Error(`Connection with name '${patches.name}' already exists`);
@@ -248,7 +235,7 @@ export async function updateConnection(
 
 	if (patches.config !== undefined) {
 		// Encrypt the new config
-		const encryptedConfig = encryptConfig(patches.config as Record<string, unknown>);
+		const encryptedConfig = encryptConfig(patches.config as unknown as Record<string, unknown>);
 		updates.push(`config = $${paramIndex++}`);
 		values.push(JSON.stringify(encryptedConfig));
 	}
@@ -266,10 +253,7 @@ export async function updateConnection(
 		...values
 	);
 
-	const row = await get<ConnectionRow>(
-		'SELECT * FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const row = await get<ConnectionRow>('SELECT * FROM _dw_connections WHERE id = $1', [id]);
 	if (!row) {
 		throw new Error('Connection not found after update');
 	}
@@ -285,10 +269,7 @@ export async function updateConnection(
  * @returns true if deleted, false if not found
  */
 export async function deleteConnection(id: ConnectionId): Promise<boolean> {
-	const result = await run(
-		'DELETE FROM _dw_connections WHERE id = $1',
-		[id]
-	);
+	const result = await run('DELETE FROM _dw_connections WHERE id = $1', [id]);
 	return true; // DuckDB doesn't have affected rows count easily, assume success
 }
 

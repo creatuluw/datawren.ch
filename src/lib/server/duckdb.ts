@@ -98,8 +98,8 @@ CREATE TABLE IF NOT EXISTS ${INTERNAL_SCHEMA}_ingest_log (
 /** SQL statements split for individual execution */
 export const DDL_STATEMENTS = INTERNAL_SCHEMA_DDL
 	.split(';')
-	.map(s => s.trim())
-	.filter(s => s.length > 0 && !s.startsWith('--'));
+	.map(s => s.split('\n').filter(line => !line.trim().startsWith('--')).join('\n').trim())
+	.filter(s => s.length > 0);
 
 // ============================================================================
 // Singleton State
