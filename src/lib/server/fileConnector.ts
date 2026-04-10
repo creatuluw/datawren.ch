@@ -12,7 +12,7 @@ import { pipeline } from 'stream/promises';
 import { randomUUID } from 'crypto';
 import type { Readable } from 'stream';
 import { run, get, all } from './duckdb';
-import { createConnection } from './connectionService';
+import { createConnection, getConnectionWithCredentials } from './connectionService';
 
 // ============================================================================
 // Configuration
@@ -66,7 +66,6 @@ export interface FileRegistrationResult {
 /** Maps file extensions to format */
 const EXTENSION_TO_FORMAT: Record<string, FileFormat> = {
 	'.csv': 'csv',
-	'.parquet': 'parquet',
 	'.parquet': 'parquet',
 	'.json': 'json',
 	'.ndjson': 'json',
@@ -133,10 +132,7 @@ export function sanitizeTableName(filename: string): string {
  * @param filename - The original filename
  * @returns The path to the saved file
  */
-async function saveUploadedFile(
-	fileStream: Readable,
-	filename: string
-): Promise<string> {
+async function saveUploadedFile(fileStream: Readable, filename: string): Promise<string> {
 	ensureUploadDir();
 
 	const sanitized = sanitizeTableName(filename);
@@ -214,9 +210,7 @@ async function registerFileInDuckDB(
 	await run(registerSql);
 
 	// Check if table was created with data
-	const countResult = await get<{ count: number }>(
-		`SELECT COUNT(*) as count FROM "${tableName}"`
-	);
+	const countResult = await get<{ count: number }>(`SELECT COUNT(*) as count FROM "${tableName}"`);
 
 	return tableName;
 }
@@ -227,9 +221,7 @@ async function registerFileInDuckDB(
  * @param tableName - The table name to describe
  * @returns Array of column name and type
  */
-async function getTableSchema(
-	tableName: string
-): Promise<{ name: string; type: string }[]> {
+async function getTableSchema(tableName: string): Promise<{ name: string; type: string }[]> {
 	const result = await all<{ column_name: string; data_type: string }>(
 		`SELECT column_name, data_type
 		 FROM information_schema.columns
@@ -251,9 +243,7 @@ async function getTableSchema(
  * @returns The number of rows
  */
 async function getRowCount(tableName: string): Promise<number> {
-	const result = await get<{ count: number }>(
-		`SELECT COUNT(*) as count FROM "${tableName}"`
-	);
+	const result = await get<{ count: number }>(`SELECT COUNT(*) as count FROM "${tableName}"`);
 	return result?.count ?? 0;
 }
 
@@ -278,8 +268,7 @@ export async function processFileUpload(
 	const format = detectFileFormat(filename);
 	if (!format) {
 		throw new Error(
-			`Unsupported file format. Supported formats: CSV, Parquet, JSON. ` +
-			`File: ${filename}`
+			`Unsupported file format. Supported formats: CSV, Parquet, JSON. ` + `File: ${filename}`
 		);
 	}
 
@@ -367,16 +356,18 @@ export function isValidFilePath(filePath: string): boolean {
  * @param connectionId - The connection ID
  * @returns The table name if successful
  */
-export async function reRegisterFileConnection(
-	connectionId: string
-): Promise<string> {
-	const connection = await getConnectionWithCredentials(connectionId);
+export async function reRegisterFileConnection(connectionId: string): Promise<string> {
+	const connection = await getConnectionWithCredentials(connectionId as any);
 
 	if (!connection || connection.type !== 'file') {
 		throw new Error('Connection not found or not a file connection');
 	}
 
-	const fileConfig = connection.config as { filePath: string; fileName: string; format: FileFormat };
+	const fileConfig = connection.config as {
+		filePath: string;
+		fileName: string;
+		format: FileFormat;
+	};
 
 	if (!isValidFilePath(fileConfig.filePath)) {
 		throw new Error(`Source file not found: ${fileConfig.filePath}`);

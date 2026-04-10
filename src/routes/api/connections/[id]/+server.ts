@@ -41,7 +41,7 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
 		if (config !== undefined) patches.config = config;
 		if (status !== undefined) patches.status = status;
 
-		const connection = await updateConnection(id, patches);
+		const connection = await updateConnection(id, patches as any);
 		return json(connection);
 	} catch (error) {
 		if (error instanceof Error && error.message.includes('not found')) {

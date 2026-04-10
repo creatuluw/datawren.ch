@@ -307,7 +307,7 @@ export async function fetchAndRegisterApiData(
 export async function refreshApiConnection(connectionId: string): Promise<ApiRegistrationResult> {
 	const { getConnectionWithCredentials } = await import('./connectionService');
 
-	const connection = await getConnectionWithCredentials(connectionId);
+	const connection = await getConnectionWithCredentials(connectionId as any);
 
 	if (!connection || connection.type !== 'api') {
 		throw new Error('Connection not found or not an API connection');
