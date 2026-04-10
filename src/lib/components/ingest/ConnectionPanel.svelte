@@ -322,6 +322,8 @@
 		justify-content: center;
 		z-index: 100;
 		backdrop-filter: blur(4px);
+		opacity: 1;
+		visibility: visible;
 	}
 
 	.modal-content {
